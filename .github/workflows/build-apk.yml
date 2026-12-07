@@ -1,0 +1,46 @@
+
+name: Compilador APK ZETACELL
+
+on:
+  workflow_dispatch:
+  push:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Descomprimir proyecto Android
+        run: |
+          unzip -q ZetaCell_APK_Project.zip -d .
+          ls -la ZetaCell_APK_Project
+
+      - name: Configurar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Aceptar licencias
+        run: yes | sdkmanager --licenses || true
+
+      - name: Compilar aplicación
+        working-directory: ZetaCell_APK_Project
+        run: gradle --no-daemon assembleDebug
+
+      - name: Guardar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZETACELL-APK
+          path: ZetaCell_APK_Project/app/build/outputs/apk/debug/app-debug.apk
