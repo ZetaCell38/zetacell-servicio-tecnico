@@ -1,0 +1,92 @@
+from pathlib import Path
+import zipfile, re, json, shutil
+
+zip_in = Path("/mnt/data/ZetaCell_Aventura_Proyecto.zip")
+work = Path("/mnt/data/ZetaCell_Aventura_10_niveles")
+if work.exists():
+    shutil.rmtree(work)
+work.mkdir()
+with zipfile.ZipFile(zip_in) as z:
+    z.extractall(work)
+
+html_path = work / "zetacell_aventura" / "www" / "index.html"
+if not html_path.exists():
+    # tolerate archive root layout
+    candidates = list(work.rglob("index.html"))
+    html_path = candidates[0]
+
+s = html_path.read_text(encoding="utf-8")
+s = s.replace("NIVEL 1/4", "NIVEL 1/10").replace("NIVEL '+level+'/4", "NIVEL '+level+'/10")
+s = s.replace("let level=1,score=0,hp=3", "let level=1,score=0,hp=5")
+s = s.replace("hp=3;player=", "hp=5;player=")
+s = s.replace("let n=2+level;", "let n=2+level;")
+s = s.replace("level===4&&i===n-1?5:2", "level===10&&i===n-1?12:(level>=7&&i===n-1?7:2+Math.floor(level/3))")
+s = s.replace("boss:level===4&&i===n-1", "boss:level>=7&&i===n-1")
+s = s.replace("e.boss?5:2", "e.boss?(level===10?12:7):(2+Math.floor(level/3))")
+s = s.replace("if(level<4)", "if(level<10)")
+s = s.replace("level+'/4'", "level+'/10'")
+s = s.replace("❤️❤️❤️", "❤️❤️❤️❤️❤️")
+s = s.replace("3-hp", "5-hp")
+s = s.replace("4 niveles de aventura", "10 niveles de aventura")
+s = s.replace("Supera 4 niveles", "Supera 10 niveles")
+s = s.replace("4 niveles", "10 niveles")
+# Upgrade hero drawing: show the whole outfit photo as a small pixel-art avatar rather than a face-only circle.
+old = """if(heroImg.complete&&heroImg.naturalWidth){x.save();x.beginPath();x.arc(player.x+10,player.y-24,12,0,Math.PI*2);x.clip();x.drawImage(heroImg,player.x,player.y-36,20,24);x.restore();}
+  else {rect(player.x+3,player.y-34,14,15,'#e8b18a');rect(player.x+1,player.y-19,18,18,'#ed6b9b');}
+  rect(player.x+2,player.y-2,6,5,'#20253d');rect(player.x+12,player.y-2,6,5,'#20253d');"""
+new = """if(heroImg.complete&&heroImg.naturalWidth){
+   x.save();x.imageSmoothingEnabled=false;
+   // Avatar basado en la foto completa: gorra negra y polera rosada visibles.
+   x.drawImage(heroImg,player.x-2,player.y-43,25,43);
+   x.restore();
+  } else {rect(player.x+3,player.y-34,14,15,'#e8b18a');rect(player.x+1,player.y-19,18,18,'#ed6b9b');}
+  rect(player.x+2,player.y-2,6,5,'#20253d');rect(player.x+12,player.y-2,6,5,'#20253d');"""
+s = s.replace(old, new)
+# improve level names/goal text
+s = s.replace("document.getElementById('objective').textContent='Enemigos: '+enemies.filter(e=>e.hp>0).length;",
+"""const levelNames=['Taller ZetaCell','La feria de celulares','El callejón de las pantallas','La plaza de los morosos','El centro comercial','La torre de los repuestos','El laboratorio oscuro','La fábrica de clones','El castillo del regateo','El Rey del después te pago'];
+ document.getElementById('objective').textContent=levelNames[level-1]+' · Enemigos: '+enemies.filter(e=>e.hp>0).length;""")
+html_path.write_text(s, encoding="utf-8")
+
+# Update documentation and package metadata
+root = html_path.parents[2]
+readme = root / "LEEME.txt"
+readme.write_text("""ZETACELL: LA ESPADA DEL TÉCNICO — EDICIÓN 10 NIVELES
+
+Incluye:
+- 10 niveles con dificultad progresiva y jefes.
+- Protagonista basado en tu foto (gorra negra y polera rosada).
+- Controles táctiles, salto, espada, monedas, vidas y puntuación.
+- Juego web adaptable a teléfonos Android.
+
+PRUEBA:
+Abre www/index.html en Chrome.
+
+PARA COMPILAR EL APK (requiere computador con Node.js, Android Studio y SDK):
+1. Descomprime el proyecto.
+2. Entra a la carpeta del proyecto (la que contiene package.json).
+3. Ejecuta:
+   npm install
+   npx cap add android
+   npx cap sync android
+   npx cap open android
+4. En Android Studio selecciona Build > Build Bundle(s) / APK(s) > Build APK(s).
+5. El APK de prueba se genera en android/app/build/outputs/apk/debug/.
+
+IMPORTANTE:
+Este ZIP contiene el juego y el proyecto base para Android. No es un APK compilado.
+La compilación final requiere Android Studio y el SDK de Android; no se ha generado ni probado un APK instalable en este entorno.
+""", encoding="utf-8")
+pkg = root / "package.json"
+if pkg.exists():
+    data = json.loads(pkg.read_text())
+    data["version"] = "2.0.0"
+    data["description"] = "ZetaCell arcade 16-bit - 10 niveles"
+    pkg.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+zip_out = Path("/mnt/data/ZetaCell_Aventura_10_Niveles.zip")
+with zipfile.ZipFile(zip_out, "w", zipfile.ZIP_DEFLATED) as z:
+    for p in root.rglob("*"):
+        if p.is_file():
+            z.write(p, p.relative_to(root.parent))
+print(f"Proyecto actualizado: {zip_out}")
