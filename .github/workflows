@@ -1,0 +1,74 @@
+from pathlib import Path
+import zipfile, shutil, textwrap
+
+src_zip = Path("/mnt/data/ZetaCell_Aventura_10_Niveles.zip")
+extract = Path("/mnt/data/zetacell_github_build")
+if extract.exists():
+    shutil.rmtree(extract)
+extract.mkdir()
+with zipfile.ZipFile(src_zip) as z:
+    z.extractall(extract)
+
+proj = next(extract.rglob("package.json")).parent
+wf = proj / ".github" / "workflows"
+wf.mkdir(parents=True, exist_ok=True)
+workflow = """name: Build ZetaCell APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'www/**'
+      - 'package.json'
+      - 'capacitor.config.json'
+      - '.github/workflows/build-apk.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar proyecto
+        uses: actions/checkout@v4
+
+      - name: Configurar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Instalar dependencias web
+        run: npm install
+
+      - name: Crear proyecto Android
+        run: npx cap add android
+
+      - name: Sincronizar juego
+        run: npx cap sync android
+
+      - name: Compilar APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Guardar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZETACELL-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+"""
+(proj / ".github" / "workflows" / "build-apk.yml").write_text(workflow, encoding="utf-8")
+
+# Put all project files, including hidden .github, in a clean archive
+out = Path("/mnt/data/ZetaCell_10_Niveles_GitHub_APK.zip")
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+    for p in proj.rglob("*"):
+        if p.is_file():
+            z.write(p, p.relative_to(proj.parent))
+print(out)
